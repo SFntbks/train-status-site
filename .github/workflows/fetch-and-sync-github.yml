@@ -12,8 +12,7 @@ concurrency:
 
 jobs:
   fetch-and-sync:
-    runs-on: ubuntu-latest
-    timeout-minutes: 300      # 全量抓取可能较长，留足余量（Actions 硬上限 360）
+    runs-on: ubuntu-latest      # 全量抓取可能较长，留足余量（Actions 硬上限 360）
 
     steps:
       - name: Checkout
