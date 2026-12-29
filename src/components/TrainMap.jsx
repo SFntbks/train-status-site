@@ -28,7 +28,8 @@ function zoomLevelCap(zoom) {
   if (zoom >= 5) return 2
   return 1
 }
-const MAX_MARKERS = 800 // 同屏上限，防止低缩放爆量
+// ← 改动：删除硬编码 MAX_MARKERS，改为组件 prop（默认 800，保持原行为）
+const DEFAULT_MAX_MARKERS = 800
 
 // ---------- 车型 SVG 剪影 ----------
 function trainIcon(t, selected, showLabel) {
@@ -70,7 +71,8 @@ function tooltipHtml(t, minutes, stationsMap) {
   )
 }
 
-export default function TrainMap({ stations, stationsMap, trains, simMinutes, nowAbs, selectedNo, onSelect, flyTarget, selectedCorridor, onPickCorridor, lineFilter = 'all', counties = null, countyVisible = false, selectedCounty = null, onPickCounty, onCenter }) {
+// ← 改动：countyVisible 默认值 true → false；新增 maxMarkers prop
+export default function TrainMap({ stations, stationsMap, trains, simMinutes, nowAbs, selectedNo, onSelect, flyTarget, selectedCorridor, onPickCorridor, lineFilter = 'all', counties = null, countyVisible = false, selectedCounty = null, onPickCounty, onCenter, maxMarkers = DEFAULT_MAX_MARKERS }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const markersRef = useRef(new Map())
@@ -97,6 +99,9 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
   onPickCorridorRef.current = onPickCorridor
   const lineFilterRef = useRef(lineFilter)
   lineFilterRef.current = lineFilter
+  // ← 改动：新增 maxMarkersRef，保证 setInterval 里的 syncMarkers 能读到最新 prop 值
+  const maxMarkersRef = useRef(maxMarkers)
+  maxMarkersRef.current = maxMarkers
   // 区县图层（M6a）
   const countyLayerRef = useRef(null)
   const countyPolysRef = useRef(new Map())
@@ -166,7 +171,6 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
       if (to - from < 1) continue
       const pts = path.pts.slice(from, to + 1).map(toLL)
       if (bad.has(i)) {
-        // 该区间没有线位几何，退化成站点直线：画成灰色虚线，别当成真实走向
         L.polyline(pts, { color: '#9aa0a6', weight: 2.2, opacity: 0.95, dashArray: '6 6', interactive: false }).addTo(group)
       } else {
         L.polyline(pts, { color: info.color, weight: 3, opacity: 0.85, interactive: false }).addTo(group)
@@ -182,7 +186,6 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
     const mode = lineFilterRef.current
     for (const [kind, g] of Object.entries(lineGroupsRef.current)) {
       const visible = mode === 'all' || mode === kind
-      // 单独查看某一图层时略提亮，避免普速灰细线显得过虚
       const base = mode === 'all' ? g.baseOpacity : Math.min(1, g.baseOpacity * 1.35)
       g.pl.setStyle({ opacity: visible ? (dim ? base * 0.3 : base) : 0 })
     }
@@ -194,10 +197,9 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
     if (!map) return
     const zoom = map.getZoom()
     const pool = layerTrainsRef.current
-    // 本层车次本就不多时跳过 LOD 降级，否则低缩放下整层列车（如普速）一辆都看不到；
-    // 用户显式切到 高铁/普速 图层时同样不做等级裁剪，只保留同屏上限
+    // ← 改动：MAX_MARKERS → maxMarkersRef.current
     const cap =
-      lineFilterRef.current !== 'all' || pool.length <= MAX_MARKERS ? 5 : zoomLevelCap(zoom)
+      lineFilterRef.current !== 'all' || pool.length <= maxMarkersRef.current ? 5 : zoomLevelCap(zoom)
     const bounds = map.getBounds().pad(0.08)
     const showLabel = zoom >= 7
     const sm = stationsMapRef.current
@@ -211,7 +213,8 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
       const pos = resolvePos(t, st)
       const g = gcj(pos[0], pos[1])
       if (!selected && !bounds.contains([g.lat, g.lng])) continue
-      if (!selected && count >= MAX_MARKERS) continue
+      // ← 改动：MAX_MARKERS → maxMarkersRef.current
+      if (!selected && count >= maxMarkersRef.current) continue
       count++
       seen.add(t.no)
 
@@ -235,7 +238,6 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
         }
       }
     }
-    // 移除不在可见集内的
     for (const [no, m] of markersRef.current) {
       if (!seen.has(no)) {
         m.remove()
@@ -263,7 +265,6 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
     return f._bbox
   }
 
-  // 只画当前视野内的边界：zoom≥7 区县，5–6 地市，更远不画
   function syncCounties() {
     const map = mapRef.current
     const layer = countyLayerRef.current
@@ -302,7 +303,7 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
     }
   }
 
-  // ---------- 车站分层（按停站车次数 + 坐标精度分三级） ----------
+  // ---------- 车站分层 ----------
   function buildStationLayers() {
     const map = mapRef.current
     if (!map) return
@@ -344,7 +345,7 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
     syncStationLayers()
   }
 
-  // ---------- 地图初始化（一次） ----------
+  // ---------- 地图初始化 ----------
   useEffect(() => {
     stationsByNameRef.current = Object.fromEntries(stations.map((s) => [s.name, s]))
     const map = L.map(containerRef.current, {
@@ -362,7 +363,6 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
       },
     ).addTo(map)
     buildStationLayers()
-    // 区县图层：与底图共用 Canvas 渲染（Leaflet 对 interactive 图层做命中测试）
     countyLayerRef.current = L.layerGroup().addTo(map)
     map.on('click', () => onSelectRef.current(null))
     map.on('moveend', () => {
@@ -397,7 +397,7 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // ---------- 线位几何加载 → 索引 → 吸附路径 → 走廊命中线 ----------
+  // ---------- 线位几何加载 ----------
   useEffect(() => {
     let alive = true
     fetch('data/lines.json', { cache: 'no-cache' })
@@ -409,7 +409,6 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
           const p = gcj(lat, lng)
           return [p.lat, p.lng]
         })
-        // 线路底图（2 条多段折线）
         lineGroupsRef.current = {}
         const drawGroup = (key, style) => {
           const lines = (j[key] ?? []).map(toGcjLine).filter((l) => l.length >= 2)
@@ -423,10 +422,8 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
         drawGroup('hsr', { color: '#4a6fa5', weight: 1.8, opacity: 0.75 })
         applyLineStyles()
 
-        // 索引与吸附路径
         const index = buildRailIndex(j)
         indexRef.current = index
-        // 路由图：绕行严重的线路（如西成高铁穿秦岭）弦线采样会失败 → 图上找真实路径
         const graph = buildRouteGraph(j)
         const routeCache = new Map()
         const router = (a, b) => {
@@ -437,10 +434,7 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
           return r
         }
         const sm = stationsMapRef.current
-        // 站对缓存跨车次复用
         const pairCache = new Map()
-        // 吸附路径构建：时间片推进（每片 ≤8ms，空闲时继续），避免一次算几秒卡住拖动/缩放。
-        // 优先级：选中车次 → 当前视野内（按等级）→ 其余（按等级）。
         const all = trainsRef.current
         const bounds = map.getBounds().pad(0.15)
         const order = []
@@ -480,25 +474,22 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
         }
         slice()
 
-        // 走廊命中线：吸附到真实线位（失败回退弦线）
         const byName = stationsByNameRef.current
         const layer = L.layerGroup().addTo(map)
         corridorLayerRef.current = layer
-        const svgRenderer = L.svg() // 走廊高亮用 SVG 渲染，支持流动虚线动画
+        const svgRenderer = L.svg()
         for (const c of CORRIDORS) {
           const sts = c.stations.map((n) => byName[n]).filter(Boolean)
           if (sts.length < 3) continue
           const pre = j.corridors?.[c.id]?.points
           let gj
           if (pre && pre.length >= 2) {
-            // 构建期已按原始 OSM way 求好真实线位（简化图断链会让长走廊退化成直线）
             gj = toGcjLine(pre)
           } else {
             const pts = []
             for (let k = 0; k < sts.length - 1; k++) {
               const a = [sts[k].lat, sts[k].lng]
               const b = [sts[k + 1].lat, sts[k + 1].lng]
-              // 与列车路径同源：采样优先 → 路由图兜底（走廊高亮与列车轨迹一致）
               const cacheKey = `${a[0].toFixed(3)},${a[1].toFixed(3)}|${b[0].toFixed(3)},${b[1].toFixed(3)}`
               let seg = pairCache.get(cacheKey)
               if (!seg) {
@@ -509,7 +500,6 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
             }
             gj = toGcjLine(pts)
           }
-          // 选中视觉：宽光晕 + 流动虚线双线（SVG 渲染，CSS 动画驱动）
           const halo = L.polyline(gj, { color: '#f39c12', weight: 13, opacity: 0, interactive: false, renderer: svgRenderer }).addTo(layer)
           const core = L.polyline(gj, {
             color: '#e67e22',
@@ -540,9 +530,7 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
         }
         syncMarkers()
       })
-      .catch(() => {
-        /* 无几何数据时仅显示车站与弦线位置的列车 */
-      })
+      .catch(() => {})
     return () => {
       alive = false
     }
@@ -555,7 +543,7 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [counties, countyVisible, selectedCounty])
 
-  // ---------- 选中车次/走廊变化 → 立即同步 ----------
+  // ---------- 选中车次/走廊变化 ----------
   useEffect(() => {
     syncMarkers()
     syncSelectedRoute()
@@ -564,17 +552,22 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
       halo.setStyle({ opacity: on ? 0.32 : 0 })
       core.setStyle({ opacity: on ? 1 : 0 })
     }
-    // 选中走廊时底图线路淡化，突出所选
     applyLineStyles()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedNo, selectedCorridor])
 
-  // ---------- 图层切换 → 线路与列车即时显隐 ----------
+  // ---------- 图层切换 ----------
   useEffect(() => {
     applyLineStyles()
     syncMarkers()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lineFilter])
+
+  // ← 改动：maxMarkers 变化时立即重绘 marker（不等下一次 500ms 定时）
+  useEffect(() => {
+    syncMarkers()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [maxMarkers])
 
   // ---------- 搜索定位飞行 ----------
   useEffect(() => {
