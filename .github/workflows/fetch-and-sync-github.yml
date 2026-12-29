@@ -31,9 +31,9 @@ jobs:
         # 如果仓库没有 package-lock.json，改成 npm install
 
       - name: Run fetch with concurrency=2
-        run: node scripts/fetch-railway-data.mjs --full --concurrency=2
+        run: node scripts/fetch-railway-data.mjs --full --limit=100 --no-delay
 
-            - name: Commit and push data changes
+      - name: Commit and push data changes
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
