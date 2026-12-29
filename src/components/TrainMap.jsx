@@ -7,6 +7,8 @@ import { CORRIDORS } from '../lib/diagram'
 import { buildRailIndex, buildTrainPath, posAtKm, kmFromStatus, snapChord } from '../lib/snap'
 import { buildRouteGraph, routePair } from '../lib/route-graph'
 
+const DATA_BASE = import.meta.env.VITE_DATA_BASE || ''
+
 // 高德瓦片使用 GCJ-02，所有 WGS-84 坐标先转换再交给 Leaflet
 const gcj = (lat, lng) => wgs84ToGcj02(lat, lng)
 const gcjOf = (s) => {
