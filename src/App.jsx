@@ -24,10 +24,8 @@ function daysBetween(from, to) {
 }
 
 export default function App() {
-  // 路网数据运行时加载（全量车次数 MB，不进主包）
   const [data, setData] = useState(null)
   const [dataError, setDataError] = useState(null)
-  // 时钟默认「实时」模式：直接对接系统墙钟（不漂移、不倍速）
   const [simTime, setSimTime] = useState(() => new Date())
   const [liveMode, setLiveMode] = useState(true)
   const [speed, setSpeed] = useState(120)
@@ -39,13 +37,13 @@ export default function App() {
   const [liveDelays, setLiveDelays] = useState(null)
   const [fetchStatus, setFetchStatus] = useState(null)
   const [corridorId, setCorridorId] = useState(null)
-  // 车次全程运行图（null = 关闭）：点详情里的「查看全程运行图」打开
   const [journeyNo, setJourneyNo] = useState(null)
-  // 线路图层：全部 / 仅高铁（hsr）/ 仅普速（conv）
   const [lineFilter, setLineFilter] = useState('all')
-  // M6a：区县图层与可达查询
   const [counties, setCounties] = useState(null)
-  const [countyVisible, setCountyVisible] = useState(true)
+  // ← 改动 1：区县边界默认关闭
+  const [countyVisible, setCountyVisible] = useState(false)
+  // ← 改动 2：同屏上限改为可配置 state（默认 800，与原来硬编码一致）
+  const [maxMarkers, setMaxMarkers] = useState(800)
   const [selectedCounty, setSelectedCounty] = useState(null)
   const [mapCenter, setMapCenter] = useState(null)
   const [origin, setOrigin] = useState(null)
@@ -74,7 +72,6 @@ export default function App() {
     }
   }, [])
 
-  // 时钟推进：实时=每 tick 取系统时间；模拟=按倍速推进（拖动时间轴时暂停）
   useEffect(() => {
     if (!playing || scrubbing) return
     const id = setInterval(() => {
@@ -84,7 +81,6 @@ export default function App() {
     return () => clearInterval(id)
   }, [playing, speed, scrubbing])
 
-  // 全量抓取进度：读取 live/fetch-status.json；完成后提示刷新
   useEffect(() => {
     let alive = true
     let timer
@@ -95,9 +91,7 @@ export default function App() {
           const j = await r.json()
           if (alive && j) setFetchStatus(j)
         }
-      } catch {
-        /* 无状态文件时静默 */
-      }
+      } catch {}
       if (alive) timer = setTimeout(poll, 30000)
     }
     poll()
@@ -107,7 +101,6 @@ export default function App() {
     }
   }, [])
 
-  // 区县边界：运行时加载（数 MB，失败时静默关闭该功能）
   useEffect(() => {
     let alive = true
     fetch('data/counties.json')
@@ -121,7 +114,6 @@ export default function App() {
     }
   }, [])
 
-  // 实时晚点轮询：读取 auto-refresh 生成的 live/delays.json（45–75s 随机间隔）
   useEffect(() => {
     let alive = true
     let timer
@@ -132,9 +124,7 @@ export default function App() {
           const j = await r.json()
           if (alive && j && j.delays) setLiveDelays(j)
         }
-      } catch {
-        /* 静默 */
-      }
+      } catch {}
       if (alive) timer = setTimeout(poll, 45000 + Math.random() * 30000)
     }
     poll()
@@ -144,7 +134,6 @@ export default function App() {
     }
   }, [])
 
-  // 有效车次 = 构建时数据 ⊕ 实时晚点（未抽样车次标 delayKnown=false）
   const trains = data?.trains
   const effectiveTrains = useMemo(() => {
     if (!trains) return []
@@ -152,7 +141,6 @@ export default function App() {
     return applyLiveDelays(trains, liveDelays)
   }, [trains, liveDelays])
 
-  // 走廊解析（数据加载后）
   const allCorridors = useMemo(() => {
     if (!data) return []
     return CORRIDORS.map((c) => resolveCorridor(c, data.stationsByName)).filter((c) => c.stations.length >= 3)
@@ -160,11 +148,9 @@ export default function App() {
   const corridor = allCorridors.find((c) => c.id === corridorId) || null
 
   const simMinutes = simTime.getHours() * 60 + simTime.getMinutes() + simTime.getSeconds() / 60
-  // 数据日期 → 模拟日期（不是墙钟）的天数差：模拟时钟跨过零点、页面开过夜时 nowAbs 自动 >1440
   const dataDate = meta.dataDate || meta.generatedAt
   const dayDelta = daysBetween(dataDate, simTime)
   const nowAbs = dayDelta * 1440 + simMinutes
-  // 抓取完成但当前页面仍是旧快照：日期变化或车次数变化都提示刷新
   const dataStale =
     fetchStatus &&
     !fetchStatus.running &&
@@ -182,7 +168,6 @@ export default function App() {
   }
   const scrubTo = (m) => {
     setLiveMode(false)
-    // 以数据日 00:00 为基准：m ≥ 1440 即进入次日，跨零点车次连续
     const [y, mo, d] = dataDate.split('-').map(Number)
     const base = new Date(y, mo - 1, d, 0, 0, 0, 0)
     base.setTime(base.getTime() + m * 60000)
@@ -195,7 +180,6 @@ export default function App() {
   const selectedTrain = effectiveTrains.find((t) => t.no === selectedNo) || null
   const journeyTrain = effectiveTrains.find((t) => t.no === journeyNo) || null
 
-  // 图层过滤：图例计数与晚点榜单只统计当前图层的车次（地图侧由 TrainMap 按同一判定过滤）
   const mapTrains = useMemo(
     () => (lineFilter === 'all' ? effectiveTrains : effectiveTrains.filter((t) => trainCategory(t.no) === lineFilter)),
     [effectiveTrains, lineFilter],
@@ -215,7 +199,6 @@ export default function App() {
 
   const flySeq = flyTarget?.seq ?? 0
   const pickTrain = (t) => {
-    // 搜到不在当前图层的车次时，自动切到它所属的图层，保证看得见
     const cat = trainCategory(t.no)
     if (lineFilter !== 'all' && cat !== lineFilter) setLineFilter(cat)
     setSelectedCounty(null)
@@ -226,7 +209,6 @@ export default function App() {
   const pickStation = (s) => {
     setFlyTarget({ lat: s.lat, lng: s.lng, zoom: 10, seq: flySeq + 1 })
   }
-  // 起点默认值只算一次（取全国视图中心最近的枢纽站），之后不随地图移动
   useEffect(() => {
     if (originInitRef.current || !data || !mapCenter) return
     const hub = nearestHubStation(data.stations, effectiveTrains, mapCenter, 1, 100)
@@ -240,7 +222,6 @@ export default function App() {
     setOrigin(s)
   }
 
-  // 地图点选：选车时关掉区县面板，点区县时取消选车（右侧只保留一个面板）
   const selectTrain = (no) => {
     setSelectedNo(no)
     if (no) setSelectedCounty(null)
@@ -297,6 +278,8 @@ export default function App() {
         selectedCounty={selectedCounty}
         onPickCounty={pickCounty}
         onCenter={setMapCenter}
+        // ← 改动 3：把 maxMarkers 传给地图
+        maxMarkers={maxMarkers}
       />
       <ControlPanel
         time={fmtTime(simTime)}
@@ -390,7 +373,6 @@ export default function App() {
           <div className="legend-body">
             <div className="type-grid">
               {TRAIN_TYPES.map((t) => {
-                // 不属于当前图层（高铁/普速）的车型淡化，保持图例与地图一致
                 const dim = lineFilter !== 'all' && trainCategory(t.letter) !== lineFilter
                 return (
                   <span className={`type-chip${dim ? ' dim' : ''}`} key={t.letter} title={`${t.label}：${t.desc}`}>
@@ -410,6 +392,25 @@ export default function App() {
             </div>
             <div className="item muted">
               在图车次 {mapTrains.length} · 车站 {meta.counts?.stations ?? data.stations.length}
+            </div>
+            {/* ← 改动 4：图例里增加「同屏上限」输入框，范围 100–2000 */}
+            <div className="item">
+              <label htmlFor="max-markers-input" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span>同屏上限</span>
+                <input
+                  id="max-markers-input"
+                  type="number"
+                  min="100"
+                  max="2000"
+                  step="100"
+                  value={maxMarkers}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value, 10)
+                    if (!Number.isNaN(v)) setMaxMarkers(Math.max(100, Math.min(2000, v)))
+                  }}
+                  style={{ width: 72, padding: '2px 4px' }}
+                />
+              </label>
             </div>
             <div className="item muted">
               {counties ? `区县 ${counties.counties.length} · 放大到 7 级点击查直达` : '区县边界加载中…'}
