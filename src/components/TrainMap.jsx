@@ -400,7 +400,7 @@ export default function TrainMap({ stations, stationsMap, trains, simMinutes, no
   // ---------- 线位几何加载 ----------
   useEffect(() => {
     let alive = true
-    fetch(\${DATA_BASE}/data/lines.json`, { cache: 'no-cache' })`
+     fetch(`${DATA_BASE}/data/lines.json`, { cache: 'no-cache' })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (!alive || !j || !mapRef.current) return
