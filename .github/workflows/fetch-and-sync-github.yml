@@ -41,6 +41,21 @@ jobs:
       - name: Run fetch with concurrency=2
         run: node scripts/fetch-railway-data.mjs --full --concurrency=2
 
+      - name: Sync data to B2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_APP_KEY }}
+          AWS_DEFAULT_REGION: us-east-005
+        run: |
+          aws s3 sync public/data \
+            s3://${{ secrets.B2_BUCKET }}/data \
+            --endpoint-url https://s3.us-east-005.backblazeb2.com \
+            --delete
+          aws s3 sync public/live \
+            s3://${{ secrets.B2_BUCKET }}/live \
+            --endpoint-url https://s3.us-east-005.backblazeb2.com \
+            --delete
+          
       - name: Commit and push data changes
         run: |
           git config user.name "github-actions[bot]"
