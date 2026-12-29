@@ -1,0 +1,46 @@
+name: Build Frontend
+
+on:
+  workflow_dispatch:            # 手动触发
+  push:
+    branches: [main]
+    paths-ignore:               # 纯数据/文档更新不触发构建校验
+      - 'public/data/**'
+      - 'public/live/**'
+      - '.cache/**'
+      - '**.md'
+
+permissions:
+  contents: read                # 只读，不 commit
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+        # 没有 package-lock.json 就改成 npm install
+
+      - name: Build
+        env:
+          VITE_DATA_BASE: https://trainb2.sfntbks.dpdns.org
+        run: npm run build
+
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ github.run_id }}
+          path: dist
+          retention-days: 7
+          if-no-files-found: error
