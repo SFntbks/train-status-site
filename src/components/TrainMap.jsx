@@ -70,7 +70,7 @@ function tooltipHtml(t, minutes, stationsMap) {
   )
 }
 
-export default function TrainMap({ stations, stationsMap, trains, simMinutes, nowAbs, selectedNo, onSelect, flyTarget, selectedCorridor, onPickCorridor, lineFilter = 'all', counties = null, countyVisible = true, selectedCounty = null, onPickCounty, onCenter }) {
+export default function TrainMap({ stations, stationsMap, trains, simMinutes, nowAbs, selectedNo, onSelect, flyTarget, selectedCorridor, onPickCorridor, lineFilter = 'all', counties = null, countyVisible = false, selectedCounty = null, onPickCounty, onCenter }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const markersRef = useRef(new Map())
