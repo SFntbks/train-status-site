@@ -54,8 +54,8 @@ export default function App() {
   useEffect(() => {
     let alive = true
     Promise.all([
-      fetch('data/stations.json').then((r) => (r.ok ? r.json() : Promise.reject(new Error('stations.json 加载失败')))),
-      fetch('data/trains.json').then((r) => (r.ok ? r.json() : Promise.reject(new Error('trains.json 加载失败')))),
+      ${DATA_BASE}/data/stations.json.then((r) => (r.ok ? r.json() : Promise.reject(new Error('stations.json 加载失败')))),
+      ${DATA_BASE}/data/trains.json.then((r) => (r.ok ? r.json() : Promise.reject(new Error('trains.json 加载失败')))),
     ])
       .then(([stations, trains]) => {
         if (!alive) return
@@ -86,7 +86,7 @@ export default function App() {
     let timer
     const poll = async () => {
       try {
-        const r = await fetch(`live/fetch-status.json?_=${Date.now()}`, { cache: 'no-store' })
+        const r = await ${DATA_BASE}/live/fetch-status.json?_=${Date.now()}, { cache: 'no-store' })
         if (r.ok) {
           const j = await r.json()
           if (alive && j) setFetchStatus(j)
@@ -103,7 +103,7 @@ export default function App() {
 
   useEffect(() => {
     let alive = true
-    fetch('data/counties.json')
+    ${DATA_BASE}/data/counties.json
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (alive && j?.counties?.length) setCounties(j)
@@ -119,7 +119,7 @@ export default function App() {
     let timer
     const poll = async () => {
       try {
-        const r = await fetch(`live/delays.json?_=${Date.now()}`, { cache: 'no-store' })
+        const r = await ${DATA_BASE}/live/delays.json?_=${Date.now()}, { cache: 'no-store' })
         if (r.ok) {
           const j = await r.json()
           if (alive && j && j.delays) setLiveDelays(j)
