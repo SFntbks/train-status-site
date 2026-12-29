@@ -52,11 +52,11 @@ export default function App() {
   liveModeRef.current = liveMode
 
   useEffect(() => {
-    let alive = true
-    Promise.all([
-      ${DATA_BASE}/data/stations.json.then((r) => (r.ok ? r.json() : Promise.reject(new Error('stations.json 加载失败')))),
-      ${DATA_BASE}/data/trains.json.then((r) => (r.ok ? r.json() : Promise.reject(new Error('trains.json 加载失败')))),
-    ])
+      let alive = true
+      Promise.all([
+        fetch(`${DATA_BASE}/data/stations.json`).then((r) => (r.ok ? r.json() : Promise.reject(new Error('stations.json 加载失败')))),
+        fetch(`${DATA_BASE}/data/trains.json`).then((r) => (r.ok ? r.json() : Promise.reject(new Error('trains.json 加载失败')))),
+      ])
       .then(([stations, trains]) => {
         if (!alive) return
         setData({
