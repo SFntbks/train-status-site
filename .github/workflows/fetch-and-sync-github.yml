@@ -33,12 +33,29 @@ jobs:
       - name: Run fetch with concurrency=2
         run: node scripts/fetch-railway-data.mjs --full --concurrency=2
 
-      - name: Commit and push data changes
+            - name: Commit and push data changes
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          # 只提交数据目录，避免 .cache/ 等临时产物进入版本库
+          # 1. 如果工作区有改动（无论 staged 还是未 staged），先 stash 起来
+          STASHED=0
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "=== working tree dirty, stashing ==="
+            git status --short
+            git stash push --include-untracked -m "auto-stash-before-rebase"
+            STASHED=1
+          fi
+
+          # 2. 拉取远端最新（此时工作区干净，rebase 不会失败）
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+
+          # 3. 恢复刚才暂存的改动
+          if [ "$STASHED" = "1" ]; then
+            git stash pop || true
+          fi
+
+          # 4. 只提交数据目录
           git add public/data public/live
 
           if git diff --cached --quiet; then
@@ -47,7 +64,4 @@ jobs:
           fi
 
           git commit -m "chore: update train data $(date -u +'%Y-%m-%d %H:%M UTC')"
-
-          # 防止运行期间远端有新提交导致 push 被拒
-          git pull --rebase origin "${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"
