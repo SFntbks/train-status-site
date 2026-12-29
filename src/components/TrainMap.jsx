@@ -28,8 +28,8 @@ function zoomLevelCap(zoom) {
   if (zoom >= 5) return 2
   return 1
 }
-// ← 改动：删除硬编码 MAX_MARKERS，改为组件 prop（默认 800，保持原行为）
-const DEFAULT_MAX_MARKERS = 800
+// ← 改动：删除硬编码 MAX_MARKERS，改为组件 prop（默认 200，保持原行为）
+const DEFAULT_MAX_MARKERS = 200
 
 // ---------- 车型 SVG 剪影 ----------
 function trainIcon(t, selected, showLabel) {
