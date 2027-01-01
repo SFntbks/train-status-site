@@ -1029,7 +1029,6 @@ function emit(stations, trains, meta, sampled = null) {
   meta.counts = { ...(meta.counts ?? {}), stations: stations.length, trains: trains.length, services }
   const header = `// 由 scripts/fetch-railway-data.mjs 生成（${meta.generatedAt}）——请勿手改，重跑脚本更新\n`
   const metaJs = header + `export const meta = ${JSON.stringify(meta, null, 2)}\n`
-  // 车站/车次体积大（全量时数 MB），走 public/data 运行时加载，不进主包
   mkdirSync('src/data', { recursive: true })
   mkdirSync('public/data', { recursive: true })
   writeAtomic('public/data/stations.json', JSON.stringify(stations))
@@ -1046,10 +1045,14 @@ function emit(stations, trains, meta, sampled = null) {
       lastError: null,
     }),
   )
-  // 实时晚点数据文件：前端轮询用（配合 auto-refresh 定时刷新，dev/preview/静态部署均生效）
-  writeLiveDelays(meta.generatedAt, meta.delayAsOf, sampled, trains)
+  // ← 关键改动：--no-delay 时跳过写 delays.json，保留上一轮实测正晚点数据
+  if (args['no-delay']) {
+    console.log('  --no-delay：跳过写 public/live/delays.json（保留已有正晚点数据）')
+  } else {
+    writeLiveDelays(meta.generatedAt, meta.delayAsOf, sampled, trains)
+  }
   console.log(
-    `✓ 已生成 public/data/{stations,trains,status}.json + src/data/meta.js + public/live/delays.json（车站 ${stations.length}，车次 ${trains.length}，班次 ${services}）`,
+    `✓ 已生成 public/data/{stations,trains,status}.json + src/data/meta.js${args['no-delay'] ? '' : ' + public/live/delays.json'}（车站 ${stations.length}，车次 ${trains.length}，班次 ${services}）`,
   )
 }
 
