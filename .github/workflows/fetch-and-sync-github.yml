@@ -1,31 +1,36 @@
-name: Fetch Train Data (Sync to GitHub Only)
+name: Fetch Train Data
 
 on:
-  workflow_dispatch:          # 仅手动触发，不配 schedule / repository_dispatch
+  workflow_dispatch:              # 手动触发
+  schedule:
+    # UTC 19:00 = 北京时间次日 03:00
+    # 想改成 UTC 03:00（北京 11:00）就把 19 改成 3
+    - cron: '0 19 * * *'
 
 permissions:
-  contents: write             # 允许 push 回仓库
+  contents: write                 # 允许 push 回仓库 + 创建/删除 release
 
 concurrency:
-  group: train-data-fetch     # 与可能存在的其他抓取 workflow 共享锁
+  group: train-data-fetch
   cancel-in-progress: false
 
 jobs:
   fetch-and-sync:
-    runs-on: ubuntu-latest      # 全量抓取可能较长，留足余量（Actions 硬上限 360）
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0      # 完整历史，便于 rebase
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'npm'
-          
+
       - name: Cache railway data
         uses: actions/cache@v4
         with:
@@ -36,10 +41,15 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-        # 如果仓库没有 package-lock.json，改成 npm install
 
-      - name: Run fetch with concurrency=2
-        run: node scripts/fetch-railway-data.mjs --full --concurrency=2
+      # 用 nick-fields/retry 包裹 fetch：失败自动重跑一次
+      - name: Run fetch with concurrency=2 (with retry)
+        uses: nick-fields/retry@v3
+        with:
+          timeout_minutes: 300      # 单次 attempt 上限 5 小时（GitHub 硬上限 6h）
+          max_attempts: 2           # 失败重试 1 次
+          retry_wait_seconds: 300   # 重试前等待 5 分钟
+          command: node scripts/fetch-railway-data.mjs --full --concurrency=2
 
       - name: Sync data to B2
         env:
@@ -55,13 +65,15 @@ jobs:
             s3://${{ secrets.B2_BUCKET }}/live \
             --endpoint-url https://s3.us-east-005.backblazeb2.com \
             --delete
-          
-      - name: Commit and push data changes
+
+      - name: Update README
+        run: node scripts/update-readme.mjs
+
+      - name: Commit and push changes
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          # 1. 如果工作区有改动（无论 staged 还是未 staged），先 stash 起来
           STASHED=0
           if [ -n "$(git status --porcelain)" ]; then
             echo "=== working tree dirty, stashing ==="
@@ -70,21 +82,64 @@ jobs:
             STASHED=1
           fi
 
-          # 2. 拉取远端最新（此时工作区干净，rebase 不会失败）
           git pull --rebase origin "${GITHUB_REF_NAME}"
 
-          # 3. 恢复刚才暂存的改动
           if [ "$STASHED" = "1" ]; then
             git stash pop || true
           fi
 
-          # 4. 只提交数据目录
-          git add public/data public/live
+          # 数据 + meta.js + README 一起提交
+          git add public/data public/live src/data/meta.js README.md
 
           if git diff --cached --quiet; then
-            echo "No changes in public/data or public/live, skip commit"
+            echo "No changes in data / meta / README, skip commit"
             exit 0
           fi
 
           git commit -m "chore: update train data $(date -u +'%Y-%m-%d %H:%M UTC')"
           git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Publish Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG=$(date -u +%Y-%m-%d)
+          TITLE="数据快照 ${TAG}"
+
+          # 当天已有 release：先删掉（同时清 tag），再重建以替换内容
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "当天已有 release，删除后重建: $TAG"
+            gh release delete "$TAG" --yes --cleanup-tag
+          fi
+
+          NOTES="## 数据快照 ${TAG}
+
+          - 数据日期：${TAG}
+          - 生成时间：$(date -u +'%Y-%m-%d %H:%M:%S UTC')
+          - 项目地址：https://github.com/SFntbks/train-status-site
+
+          自动发布，由 \`fetch-and-sync\` workflow 生成。"
+
+          # 只上传存在的文件，避免某文件缺失时整步失败
+          FILES=""
+          for f in \
+            public/data/stations.json \
+            public/data/trains.json \
+            public/data/status.json \
+            public/data/lines.json \
+            public/data/counties.json \
+            public/data/fetch-report.json \
+            public/live/delays.json \
+            public/live/fetch-status.json
+          do
+            [ -f "$f" ] && FILES="$FILES $f"
+          done
+
+          if [ -z "$FILES" ]; then
+            echo "No files to attach, skip release creation"
+            exit 0
+          fi
+
+          gh release create "$TAG" $FILES \
+            --title "$TITLE" \
+            --notes "$NOTES"
