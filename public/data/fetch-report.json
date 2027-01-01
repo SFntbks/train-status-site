@@ -1,6 +1,6 @@
 {
   "date": "2027-01-01",
-  "generatedAt": "2027-01-01T17:21:40.500Z",
+  "generatedAt": "2027-01-01T17:38:48.226Z",
   "catalog": {
     "trainNo": 14649,
     "services": 18618,
@@ -22,19 +22,19 @@
     "baselineEntries": 89818
   },
   "capturedTrains": 14431,
-  "capturedServices": 18369,
+  "capturedServices": 18372,
   "syntheticStations": 353,
   "resolvedStations": 353,
   "skip": {
-    "empty": 6,
+    "empty": 5,
     "ungeocoded": 0,
     "nonmonotonic": 0
   },
   "unknownStations": [],
   "timetable": {
-    "exact": 0,
-    "reused": 13737,
-    "fetched": 694,
-    "failed": 6
+    "exact": 632,
+    "reused": 13750,
+    "fetched": 49,
+    "failed": 5
   }
 }

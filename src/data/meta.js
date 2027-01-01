@@ -7,7 +7,7 @@ export const meta = {
   "counts": {
     "stations": 3793,
     "trains": 14431,
-    "services": 18369
+    "services": 18372
   },
   "coverage": {
     "catalogTrainNo": 14649,
@@ -15,7 +15,7 @@ export const meta = {
     "emuServices": 16113,
     "convServices": 2505,
     "capturedTrains": 14431,
-    "capturedServices": 18369
+    "capturedServices": 18372
   },
   "disclaimer": "非官方实时数据，仅供参考；时刻以 12306 为准，不得作为行程决策依据",
   "sources": {
