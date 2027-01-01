@@ -49,7 +49,7 @@ jobs:
           timeout_minutes: 300      # 单次 attempt 上限 5 小时（GitHub 硬上限 6h）
           max_attempts: 2           # 失败重试 1 次
           retry_wait_seconds: 300   # 重试前等待 5 分钟
-          command: node scripts/fetch-railway-data.mjs --full --concurrency=2
+          command: node scripts/fetch-railway-data.mjs --full --concurrency=2 --no-delay
 
       - name: Sync data to B2
         env:
@@ -88,7 +88,6 @@ jobs:
             git stash pop || true
           fi
 
-          # 数据 + meta.js + README 一起提交
           git add public/data public/live src/data/meta.js README.md
 
           if git diff --cached --quiet; then
@@ -96,17 +95,20 @@ jobs:
             exit 0
           fi
 
-          git commit -m "chore: update train data $(date -u +'%Y-%m-%d %H:%M UTC')"
+          # ← 时间改为中国标准时间（UTC+8）
+          CST_NOW=$(date -u -d '+8 hours' +'%Y-%m-%d %H:%M CST')
+          git commit -m "chore: update train data ${CST_NOW}"
           git push origin "HEAD:${GITHUB_REF_NAME}"
 
       - name: Publish Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG=$(date -u +%Y-%m-%d)
+          # ← tag 和标题也用中国标准时间日期
+          TAG=$(date -u -d '+8 hours' +%Y-%m-%d)
           TITLE="数据快照 ${TAG}"
+          NOW_CST=$(date -u -d '+8 hours' +'%Y-%m-%d %H:%M:%S CST')
 
-          # 当天已有 release：先删掉（同时清 tag），再重建以替换内容
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "当天已有 release，删除后重建: $TAG"
             gh release delete "$TAG" --yes --cleanup-tag
@@ -115,12 +117,11 @@ jobs:
           NOTES="## 数据快照 ${TAG}
 
           - 数据日期：${TAG}
-          - 生成时间：$(date -u +'%Y-%m-%d %H:%M:%S UTC')
+          - 生成时间：${NOW_CST}
           - 项目地址：https://github.com/SFntbks/train-status-site
 
           自动发布，由 \`fetch-and-sync\` workflow 生成。"
 
-          # 只上传存在的文件，避免某文件缺失时整步失败
           FILES=""
           for f in \
             public/data/stations.json \
