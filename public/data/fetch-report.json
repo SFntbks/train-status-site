@@ -1,40 +1,40 @@
 {
-  "date": "2027-01-01",
-  "generatedAt": "2027-01-01T17:38:48.226Z",
+  "date": "2027-01-02",
+  "generatedAt": "2027-01-02T00:35:23.467Z",
   "catalog": {
-    "trainNo": 14649,
-    "services": 18618,
-    "emuServices": 16113,
-    "convServices": 2505,
+    "trainNo": 13798,
+    "services": 17635,
+    "emuServices": 15198,
+    "convServices": 2437,
     "byLetter": {
-      "C": 1950,
-      "D": 1243,
-      "G": 1871,
-      "K": 4439,
-      "N": 170,
-      "S": 588,
-      "T": 6022,
-      "V": 1983,
-      "Y": 60,
-      "Z": 292
+      "C": 1804,
+      "D": 1173,
+      "G": 1834,
+      "K": 4104,
+      "N": 162,
+      "S": 586,
+      "T": 5697,
+      "V": 1910,
+      "Y": 78,
+      "Z": 287
     },
-    "baselineDate": "2026-12-31",
-    "baselineEntries": 89818
+    "baselineDate": "2027-01-01",
+    "baselineEntries": 148880
   },
-  "capturedTrains": 14431,
-  "capturedServices": 18372,
-  "syntheticStations": 353,
-  "resolvedStations": 353,
+  "capturedTrains": 13696,
+  "capturedServices": 17514,
+  "syntheticStations": 352,
+  "resolvedStations": 352,
   "skip": {
-    "empty": 5,
+    "empty": 13,
     "ungeocoded": 0,
     "nonmonotonic": 0
   },
   "unknownStations": [],
   "timetable": {
-    "exact": 632,
-    "reused": 13750,
-    "fetched": 49,
-    "failed": 5
+    "exact": 0,
+    "reused": 13443,
+    "fetched": 253,
+    "failed": 13
   }
 }
